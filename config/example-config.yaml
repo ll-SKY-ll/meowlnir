@@ -113,6 +113,11 @@ antispam:
     # that protects the target room instead of the room specified in the callback URL? The path can still set the
     # room ID to `auto` even if this is disabled.
     auto_route_join_gate: false
+    # Allow types in restricted join rules that the user_may_join_restricted_room callback treats as a join gate.
+    # Joins to rooms with a matching allow entry (whose `via` is absent or contains this homeserver) are allowed
+    # unless the user or their server is banned. Set to an empty list to never allow joins via this callback.
+    join_gate_types:
+    - fi.mau.spam_checker
     # Inviting any of the users listed here will be blocked by default,
     # unless separately allowed with the !allow-invite command
     block_invites_to:

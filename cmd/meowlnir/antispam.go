@@ -221,7 +221,7 @@ func (m *Meowlnir) PostUserMayJoinRestrictedRoom(w http.ResponseWriter, r *http.
 		evaluator = m.EvaluatorByManagementRoom[id.RoomID(pathID)]
 	}
 	m.MapLock.RUnlock()
-	gated := policyeval.JoinGateApplies(req.JoinRules, m.AS.HomeserverDomain)
+	gated := policyeval.JoinGateApplies(req.JoinRules, m.AS.HomeserverDomain, m.Config.Antispam.JoinGateTypes)
 	if evaluator == nil || (!gated && evaluator != protector) {
 		exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
 		return

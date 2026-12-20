@@ -170,8 +170,6 @@ func (pe *PolicyEvaluator) HandleUserMayInvite(ctx context.Context, inviter, inv
 	return nil
 }
 
-const JoinGateAllowType = "net.codestorm.join_gate"
-
 func (pe *PolicyEvaluator) checkJoinBan(ctx context.Context, roomID id.RoomID, userID id.UserID) *mautrix.RespError {
 	lists := pe.GetWatchedLists()
 	rec := pe.Store.MatchUser(lists, userID).Recommendations().BanOrUnban
@@ -227,7 +225,7 @@ func (pe *PolicyEvaluator) HandleUserMayJoinRestrictedRoom(
 	return true, nil
 }
 
-func JoinGateApplies(joinRules json.RawMessage, serverName string) bool {
+func JoinGateApplies(joinRules json.RawMessage, serverName string, gateTypes []string) bool {
 	var content struct {
 		Allow []json.RawMessage `json:"allow"`
 	}
@@ -239,7 +237,7 @@ func JoinGateApplies(joinRules json.RawMessage, serverName string) bool {
 			Type string          `json:"type"`
 			Via  json.RawMessage `json:"via"`
 		}
-		if json.Unmarshal(rawAllow, &allow) != nil || allow.Type != JoinGateAllowType {
+		if json.Unmarshal(rawAllow, &allow) != nil || !slices.Contains(gateTypes, allow.Type) {
 			continue
 		}
 		var via []any

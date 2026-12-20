@@ -59,6 +59,7 @@ func upgradeConfig(helper up.Helper) {
 	helper.Copy(up.Bool, "antispam", "filter_local_invites")
 	helper.Copy(up.Bool, "antispam", "notify_management_room")
 	helper.Copy(up.Bool, "antispam", "auto_route_join_gate")
+	helper.Copy(up.List, "antispam", "join_gate_types")
 	helper.Copy(up.List, "antispam", "block_invites_to")
 
 	helper.Copy(up.Str|up.Null, "policy_server", "server_name")

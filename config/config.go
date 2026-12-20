@@ -176,6 +176,7 @@ type AntispamConfig struct {
 	AutoRejectInvitesToken string      `yaml:"auto_reject_invites_token"`
 	NotifyManagementRoom   bool        `yaml:"notify_management_room"`
 	AutoRouteJoinGate      bool        `yaml:"auto_route_join_gate"`
+	JoinGateTypes          []string    `yaml:"join_gate_types"`
 	BlockInvitesTo         []id.UserID `yaml:"block_invites_to"`
 }
 
