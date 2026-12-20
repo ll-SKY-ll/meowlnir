@@ -2,6 +2,7 @@ package policyeval
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -169,7 +170,9 @@ func (pe *PolicyEvaluator) HandleUserMayInvite(ctx context.Context, inviter, inv
 	return nil
 }
 
-func (pe *PolicyEvaluator) HandleAcceptMakeJoin(ctx context.Context, roomID id.RoomID, userID id.UserID) *mautrix.RespError {
+const JoinGateAllowType = "net.codestorm.join_gate"
+
+func (pe *PolicyEvaluator) checkJoinBan(ctx context.Context, roomID id.RoomID, userID id.UserID) *mautrix.RespError {
 	lists := pe.GetWatchedLists()
 	rec := pe.Store.MatchUser(lists, userID).Recommendations().BanOrUnban
 	if rec == nil {
@@ -192,11 +195,59 @@ func (pe *PolicyEvaluator) HandleAcceptMakeJoin(ctx context.Context, roomID id.R
 		return ptr.Ptr(mautrix.MForbidden.WithMessage("You're banned from this room"))
 	}
 
+	return nil
+}
+
+func (pe *PolicyEvaluator) HandleAcceptMakeJoin(ctx context.Context, roomID id.RoomID, userID id.UserID) *mautrix.RespError {
+	if errResp := pe.checkJoinBan(ctx, roomID, userID); errResp != nil {
+		return errResp
+	}
+
 	zerolog.Ctx(ctx).Debug().
 		Stringer("user_id", userID).
 		Stringer("room_id", roomID).
 		Msg("Allowing restricted join")
 	return nil
+}
+
+func (pe *PolicyEvaluator) HandleUserMayJoinRestrictedRoom(
+	ctx context.Context, roomID id.RoomID, userID id.UserID, gated bool,
+) (bool, *mautrix.RespError) {
+	if errResp := pe.checkJoinBan(ctx, roomID, userID); errResp != nil {
+		return false, errResp
+	}
+	if !gated {
+		return false, nil
+	}
+
+	zerolog.Ctx(ctx).Debug().
+		Stringer("user_id", userID).
+		Stringer("room_id", roomID).
+		Msg("Allowing restricted join via join gate")
+	return true, nil
+}
+
+func JoinGateApplies(joinRules json.RawMessage, serverName string) bool {
+	var content struct {
+		Allow []json.RawMessage `json:"allow"`
+	}
+	if json.Unmarshal(joinRules, &content) != nil {
+		return false
+	}
+	for _, rawAllow := range content.Allow {
+		var allow struct {
+			Type string          `json:"type"`
+			Via  json.RawMessage `json:"via"`
+		}
+		if json.Unmarshal(rawAllow, &allow) != nil || allow.Type != JoinGateAllowType {
+			continue
+		}
+		var via []any
+		if json.Unmarshal(allow.Via, &via) != nil || via == nil || slices.Contains(via, any(serverName)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (pe *PolicyEvaluator) HandleUserMayJoinRoom(ctx context.Context, userID id.UserID, roomID id.RoomID, isInvited bool) {

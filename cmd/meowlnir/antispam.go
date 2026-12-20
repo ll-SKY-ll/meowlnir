@@ -30,6 +30,16 @@ type ReqUserMayJoinRoom struct {
 	IsInvited bool      `json:"is_invited"`
 }
 
+type ReqUserMayJoinRestrictedRoom struct {
+	UserID    id.UserID       `json:"user"`
+	RoomID    id.RoomID       `json:"room"`
+	JoinRules json.RawMessage `json:"join_rules"`
+}
+
+type RespUserMayJoinRestrictedRoom struct {
+	Action string `json:"action"`
+}
+
 type ReqAcceptMakeJoin struct {
 	RoomID id.RoomID `json:"room"`
 	UserID id.UserID `json:"user"`
@@ -44,6 +54,8 @@ func (m *Meowlnir) PostCallback(w http.ResponseWriter, r *http.Request) {
 		m.PostFederatedUserMayInvite(w, r)
 	case "accept_make_join":
 		m.PostAcceptMakeJoin(w, r)
+	case "user_may_join_restricted_room":
+		m.PostUserMayJoinRestrictedRoom(w, r)
 	case "user_may_join_room":
 		m.PostUserMayJoinRoom(w, r)
 	case "ping":
@@ -186,6 +198,39 @@ func (m *Meowlnir) PostAcceptMakeJoin(w http.ResponseWriter, r *http.Request) {
 	errResp := mgmtRoom.HandleAcceptMakeJoin(r.Context(), req.RoomID, req.UserID)
 	if errResp != nil {
 		errResp.Write(w)
+	} else {
+		exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
+	}
+}
+
+func (m *Meowlnir) PostUserMayJoinRestrictedRoom(w http.ResponseWriter, r *http.Request) {
+	var req ReqUserMayJoinRestrictedRoom
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		hlog.FromRequest(r).Err(err).Msg("Failed to parse request body")
+		mautrix.MNotJSON.WithMessage("Antispam request error: invalid JSON").Write(w)
+		return
+	}
+
+	pathID := r.PathValue("policyListID")
+	autoRoute := pathID == "auto" || m.Config.Antispam.AutoRouteJoinGate
+	m.MapLock.RLock()
+	protector := m.EvaluatorByProtectedRoom[req.RoomID]
+	evaluator := protector
+	if !autoRoute {
+		evaluator = m.EvaluatorByManagementRoom[id.RoomID(pathID)]
+	}
+	m.MapLock.RUnlock()
+	gated := policyeval.JoinGateApplies(req.JoinRules, m.AS.HomeserverDomain)
+	if evaluator == nil || (!gated && evaluator != protector) {
+		exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
+		return
+	}
+	allow, errResp := evaluator.HandleUserMayJoinRestrictedRoom(r.Context(), req.RoomID, req.UserID, gated)
+	if errResp != nil {
+		errResp.Write(w)
+	} else if allow {
+		exhttp.WriteJSONResponse(w, http.StatusOK, &RespUserMayJoinRestrictedRoom{Action: "allow"})
 	} else {
 		exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
 	}
